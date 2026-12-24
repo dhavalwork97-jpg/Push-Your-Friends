@@ -4,7 +4,7 @@
 
 - [x] **M0 — Project Foundation**: Monorepo (`apps/web`, `apps/server`, `packages/shared`, `packages/game-config`, `packages/game-engine`), TypeScript, Vite, Three.js, Rapier 3D (`@dimforge/rapier3d-compat`), Colyseus 0.18, build/typecheck scripts.
 - [x] **M1 — Character Movement**: Cartoon character mesh with procedural animations (`idle`, `walking`, `running`, `jumping`, `falling`), Test Arena 3D scene & Rapier colliders, third-person orbit camera, desktop (WASD/Space/Shift/Mouse drag) + mobile touch controls (virtual joystick + Jump/Sprint buttons), authoritative Colyseus `BrawlerRoom` syncing movement.
-- [ ] **M2 — Physics Foundation**: Tune character controller, knockback impulses, falling/stumbling states, recovery, edge-case stability.
+- [x] **M2 — Physics Foundation**: Tuned character controller (coyote time, hard landing), bounded knockback impulse accumulation (`applyKnockback`), diminishing returns during recovery, `stumbling` / `stunned` / `getting_up` states, anti-stun-lock recovery immunity, and procedural animations + 4 passing physics stability tests.
 - [ ] **M3 — Combat**: Punch, push, grab, drag, lift, throw, per-player cooldowns, hit validation, multi-attacker simultaneous combat.
 - [ ] **M4 — First Arena (Sky Islands)**: Main & surrounding islands, rotating hammer, moving platforms, bounce pads, breakable floors, falling obstacles.
 - [ ] **M5 — First Playable Game Loop**: Match countdown, spawning, Last One Standing, knockouts, spectating, winner detection, results, rematch.
@@ -30,7 +30,8 @@
 
 ## Next Step Instructions
 
-1. Proceed to **M2 — Physics Foundation**:
-   - Add knockback impulse application (`applyImpulse` / `applyKnockback`) and knockback resistance tuning in `packages/game-engine`.
-   - Implement `stumbling`, `stunned`, `getting_up`, and `hanging` states with controlled recovery timers so players never get permanently stun-locked or fly away from numerical instability.
-   - Add unit/integration tests for physics stability and multi-impulse knockback.
+1. Proceed to **M3 — Combat**:
+   - Implement directional **Punch**, **Push**, **Grab**, **Drag**, **Lift**, and **Throw** in `packages/game-engine` and `apps/server`.
+   - Enforce per-player independent cooldowns, attack IDs/deduplication, range/direction validation, and 1-to-1 grab rules (grabbed players remain punchable/pushable; grabs break cleanly on disconnect/elimination/distance).
+   - Add Left Mouse (punch), Right Mouse (grab/throw), and mobile Punch/Grab buttons in `apps/web`, plus hit/grab visual feedback.
+   - Test simultaneous multi-attacker combat scenarios (Tests C, D, E, F, H from Section 19).

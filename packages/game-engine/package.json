@@ -14,6 +14,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/physics.test.js",
     "dev": "tsc -p tsconfig.json --watch"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@pyf/shared": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^22.10.2",
     "typescript": "^5.7.2"
   }
 }

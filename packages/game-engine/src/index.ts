@@ -24,6 +24,18 @@ export interface PlayerBodyHandle {
   grounded: boolean;
   state: CharacterState;
   lastJumpPressed: boolean;
+  coyoteTimer: number;
+  prevVerticalVel: number;
+  stumbleTimer: number;
+  stunTimer: number;
+  gettingUpTimer: number;
+  recoveryImmunityTimer: number;
+  pendingKnockback: Vec3;
+  knockbackResistance: number;
+}
+
+export interface KnockbackOptions {
+  bypassImmunity?: boolean;
 }
 
 export class PhysicsWorld {
@@ -76,8 +88,8 @@ export class PhysicsWorld {
       CHARACTER_CONFIG.CAPSULE_RADIUS
     )
       .setMass(CHARACTER_CONFIG.MASS)
-      .setFriction(0.0)
-      .setRestitution(0.0);
+      .setFriction(0.2)
+      .setRestitution(0.1);
 
     const collider = this.world.createCollider(colliderDesc, rigidBody);
 
@@ -89,6 +101,14 @@ export class PhysicsWorld {
       grounded: false,
       state: "idle",
       lastJumpPressed: false,
+      coyoteTimer: 0,
+      prevVerticalVel: 0,
+      stumbleTimer: 0,
+      stunTimer: 0,
+      gettingUpTimer: 0,
+      recoveryImmunityTimer: 0,
+      pendingKnockback: { x: 0, y: 0, z: 0 },
+      knockbackResistance: 1.0,
     };
 
     this.players.set(id, handle);
@@ -114,15 +134,109 @@ export class PhysicsWorld {
     handle.rigidBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
     handle.state = "idle";
     handle.grounded = false;
+    handle.coyoteTimer = 0;
+    handle.prevVerticalVel = 0;
+    handle.stumbleTimer = 0;
+    handle.stunTimer = 0;
+    handle.gettingUpTimer = 0;
+    handle.recoveryImmunityTimer = 0;
+    handle.pendingKnockback = { x: 0, y: 0, z: 0 };
+  }
+
+  /**
+   * Queue a knockback delta-velocity impulse (m/s) for the current tick.
+   * Multiple simultaneous hits in the same tick accumulate cleanly and are
+   * bounded by MAX_KNOCKBACK_SPEED to prevent numerical instability.
+   */
+  public applyKnockback(
+    id: string,
+    impulseVelocity: Vec3,
+    options: KnockbackOptions = {}
+  ): void {
+    const handle = this.players.get(id);
+    if (!handle) return;
+
+    const isRecovering =
+      handle.stunTimer > 0 ||
+      handle.gettingUpTimer > 0 ||
+      handle.recoveryImmunityTimer > 0;
+
+    const scale =
+      (isRecovering && !options.bypassImmunity
+        ? CHARACTER_CONFIG.KNOCKBACK_DIMINISHING_FACTOR
+        : 1.0) / Math.max(0.25, handle.knockbackResistance);
+
+    handle.pendingKnockback.x += impulseVelocity.x * scale;
+    handle.pendingKnockback.y += impulseVelocity.y * scale;
+    handle.pendingKnockback.z += impulseVelocity.z * scale;
+  }
+
+  private flushKnockbackAndTimers(handle: PlayerBodyHandle, dt: number): void {
+    if (handle.recoveryImmunityTimer > 0) {
+      handle.recoveryImmunityTimer = Math.max(0, handle.recoveryImmunityTimer - dt);
+    }
+
+    if (handle.stunTimer > 0) {
+      handle.stunTimer = Math.max(0, handle.stunTimer - dt);
+      if (handle.stunTimer === 0) {
+        handle.gettingUpTimer = CHARACTER_CONFIG.GETTING_UP_DURATION;
+        handle.recoveryImmunityTimer = CHARACTER_CONFIG.RECOVERY_IMMUNITY_DURATION;
+      }
+    } else if (handle.gettingUpTimer > 0) {
+      handle.gettingUpTimer = Math.max(0, handle.gettingUpTimer - dt);
+    } else if (handle.stumbleTimer > 0) {
+      handle.stumbleTimer = Math.max(0, handle.stumbleTimer - dt);
+    }
+
+    const kb = handle.pendingKnockback;
+    const kbMag = Math.hypot(kb.x, kb.y, kb.z);
+    if (kbMag > 0.001) {
+      const vel = handle.rigidBody.linvel();
+      let nextVx = vel.x + kb.x;
+      let nextVy = vel.y + kb.y;
+      let nextVz = vel.z + kb.z;
+
+      const totalSpeed = Math.hypot(nextVx, nextVy, nextVz);
+      if (totalSpeed > CHARACTER_CONFIG.MAX_KNOCKBACK_SPEED) {
+        const clampRatio = CHARACTER_CONFIG.MAX_KNOCKBACK_SPEED / totalSpeed;
+        nextVx *= clampRatio;
+        nextVy *= clampRatio;
+        nextVz *= clampRatio;
+      }
+
+      handle.rigidBody.setLinvel({ x: nextVx, y: nextVy, z: nextVz }, true);
+      handle.grounded = false;
+
+      if (handle.recoveryImmunityTimer <= 0) {
+        if (kbMag >= CHARACTER_CONFIG.STUN_THRESHOLD_SPEED) {
+          handle.stunTimer = CHARACTER_CONFIG.STUN_DURATION;
+          handle.stumbleTimer = 0;
+          handle.gettingUpTimer = 0;
+        } else if (
+          kbMag >= CHARACTER_CONFIG.STUMBLE_THRESHOLD_SPEED &&
+          handle.stunTimer <= 0
+        ) {
+          handle.stumbleTimer = Math.max(
+            handle.stumbleTimer,
+            CHARACTER_CONFIG.STUMBLE_DURATION
+          );
+        }
+      }
+
+      handle.pendingKnockback = { x: 0, y: 0, z: 0 };
+    }
   }
 
   public applyPlayerInput(id: string, input: PlayerInput, dt: number): void {
     const handle = this.players.get(id);
     if (!handle) return;
 
+    this.flushKnockbackAndTimers(handle, dt);
+
     const { rigidBody } = handle;
     const pos = rigidBody.translation();
     const vel = rigidBody.linvel();
+    const wasGrounded = handle.grounded;
 
     // Ground check via downward raycast from just above bottom of capsule
     const capsuleBottomOffset =
@@ -138,6 +252,42 @@ export class PhysicsWorld {
       handle.collider
     );
     handle.grounded = hit !== null && vel.y <= 1.5;
+
+    // Hard landing check
+    if (
+      !wasGrounded &&
+      handle.grounded &&
+      handle.prevVerticalVel < -CHARACTER_CONFIG.HARD_LANDING_SPEED &&
+      handle.stunTimer <= 0
+    ) {
+      handle.stumbleTimer = Math.max(
+        handle.stumbleTimer,
+        CHARACTER_CONFIG.STUMBLE_DURATION * 0.75
+      );
+    }
+    handle.prevVerticalVel = vel.y;
+
+    // Coyote time
+    if (handle.grounded) {
+      handle.coyoteTimer = CHARACTER_CONFIG.COYOTE_TIME;
+    } else {
+      handle.coyoteTimer = Math.max(0, handle.coyoteTimer - dt);
+    }
+
+    const isStunned = handle.stunTimer > 0;
+    const isGettingUp = handle.gettingUpTimer > 0;
+    const isStumbling = handle.stumbleTimer > 0;
+
+    if (isStunned || isGettingUp) {
+      // Passive friction slide while stunned or getting up
+      const decel = handle.grounded ? CHARACTER_CONFIG.GROUND_DECELERATION * 0.45 : 2.0;
+      const nextVx = moveTowards(vel.x, 0, decel * dt);
+      const nextVz = moveTowards(vel.z, 0, decel * dt);
+      rigidBody.setLinvel({ x: nextVx, y: vel.y, z: nextVz }, true);
+      handle.lastJumpPressed = input.jump;
+      handle.state = isStunned ? "stunned" : "getting_up";
+      return;
+    }
 
     // Normalize horizontal input
     let moveX = Math.max(-1, Math.min(1, input.moveX));
@@ -158,14 +308,16 @@ export class PhysicsWorld {
       ? CHARACTER_CONFIG.SPRINT_SPEED
       : CHARACTER_CONFIG.WALK_SPEED;
 
-    const targetVx = worldDirX * maxSpeed;
-    const targetVz = worldDirZ * maxSpeed;
+    const controlMult = isStumbling ? CHARACTER_CONFIG.STUMBLE_CONTROL_FACTOR : 1.0;
+    const targetVx = worldDirX * maxSpeed * controlMult;
+    const targetVz = worldDirZ * maxSpeed * controlMult;
 
-    const accel = handle.grounded
+    const baseAccel = handle.grounded
       ? mag > 0.05
         ? CHARACTER_CONFIG.GROUND_ACCELERATION
         : CHARACTER_CONFIG.GROUND_DECELERATION
       : CHARACTER_CONFIG.AIR_ACCELERATION;
+    const accel = baseAccel * (isStumbling ? CHARACTER_CONFIG.STUMBLE_CONTROL_FACTOR : 1.0);
 
     const nextVx = moveTowards(vel.x, targetVx, accel * dt);
     const nextVz = moveTowards(vel.z, targetVz, accel * dt);
@@ -174,9 +326,10 @@ export class PhysicsWorld {
     const jumpJustPressed = input.jump && !handle.lastJumpPressed;
     handle.lastJumpPressed = input.jump;
 
-    if (jumpJustPressed && handle.grounded) {
+    if (jumpJustPressed && !isStumbling && handle.coyoteTimer > 0) {
       nextVy = CHARACTER_CONFIG.JUMP_IMPULSE;
       handle.grounded = false;
+      handle.coyoteTimer = 0;
     }
 
     rigidBody.setLinvel({ x: nextVx, y: nextVy, z: nextVz }, true);
@@ -189,7 +342,9 @@ export class PhysicsWorld {
     }
 
     // Update character state
-    if (!handle.grounded) {
+    if (isStumbling) {
+      handle.state = "stumbling";
+    } else if (!handle.grounded) {
       handle.state = nextVy > 0.5 ? "jumping" : "falling";
     } else if (horizSpeed > CHARACTER_CONFIG.WALK_SPEED * 1.05) {
       handle.state = "running";

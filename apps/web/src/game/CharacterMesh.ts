@@ -140,6 +140,33 @@ export class CharacterMesh {
       this.bodyGroup.position.y = 0;
       targetScaleY = 1.08;
       targetScaleXZ = 0.94;
+    } else if (state === "stumbling") {
+      this.leftLeg.rotation.x = Math.sin(this.animTime * 2.5) * 0.65;
+      this.rightLeg.rotation.x = -Math.sin(this.animTime * 2.5) * 0.65;
+      this.leftArm.rotation.z = 1.3 + Math.sin(this.animTime * 3) * 0.4;
+      this.rightArm.rotation.z = -1.3 - Math.sin(this.animTime * 3) * 0.4;
+      this.bodyGroup.position.y = Math.abs(Math.sin(this.animTime * 2)) * 0.06;
+      wobbleZ = Math.sin(this.animTime * 2.2) * 0.28;
+      targetScaleY = 0.94;
+      targetScaleXZ = 1.05;
+    } else if (state === "stunned") {
+      this.leftLeg.rotation.x = 0.4;
+      this.rightLeg.rotation.x = -0.3;
+      this.leftArm.rotation.z = 1.6;
+      this.rightArm.rotation.z = -1.6;
+      this.bodyGroup.position.y = -0.35;
+      this.bodyGroup.rotation.x = -1.15;
+      wobbleZ = Math.sin(this.animTime * 4) * 0.2;
+      targetScaleY = 0.9;
+      targetScaleXZ = 1.08;
+    } else if (state === "getting_up") {
+      this.leftLeg.rotation.x *= 0.7;
+      this.rightLeg.rotation.x *= 0.7;
+      this.leftArm.rotation.z = 0.6;
+      this.rightArm.rotation.z = -0.6;
+      this.bodyGroup.position.y = 0.08;
+      targetScaleY = 1.15;
+      targetScaleXZ = 0.9;
     } else {
       // Idle gentle bounce
       this.leftLeg.rotation.x *= 0.85;
@@ -153,9 +180,11 @@ export class CharacterMesh {
       targetScaleXZ = 1 - Math.sin(this.animTime) * 0.015;
     }
 
-    // Subtle forward lean proportional to speed
-    const forwardLean = Math.min(0.18, speed * 0.015);
-    this.bodyGroup.rotation.x = THREE.MathUtils.lerp(this.bodyGroup.rotation.x, forwardLean, 0.2);
+    // Subtle forward lean proportional to speed (except when stunned on ground)
+    if (state !== "stunned") {
+      const forwardLean = Math.min(0.18, speed * 0.015);
+      this.bodyGroup.rotation.x = THREE.MathUtils.lerp(this.bodyGroup.rotation.x, forwardLean, 0.2);
+    }
     this.bodyGroup.rotation.z = THREE.MathUtils.lerp(this.bodyGroup.rotation.z, wobbleZ, 0.2);
     this.bodyGroup.scale.y = THREE.MathUtils.lerp(this.bodyGroup.scale.y, targetScaleY, 0.25);
     this.bodyGroup.scale.x = THREE.MathUtils.lerp(this.bodyGroup.scale.x, targetScaleXZ, 0.25);
