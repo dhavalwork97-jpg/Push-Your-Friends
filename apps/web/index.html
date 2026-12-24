@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Push Your Friends — GRAB. PUSH. THROW. BETRAY.</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <div id="hud">
+        <div class="hud-top">
+          <div class="hud-pill" id="connection-badge">
+            <span class="dot"></span>
+            <span id="connection-text">Connecting...</span>
+          </div>
+          <div class="hud-pill" id="player-count-badge">Players: 0 / 8</div>
+          <div class="hud-pill" id="state-badge">State: idle</div>
+        </div>
+
+        <div class="controls-hint" id="controls-hint">
+          <span><strong>WASD</strong> Move</span>
+          <span><strong>Space</strong> Jump</span>
+          <span><strong>Shift</strong> Sprint</span>
+          <span><strong>Mouse Drag</strong> Orbit Camera</span>
+        </div>
+      </div>
+
+      <!-- Mobile Touch Controls -->
+      <div id="mobile-controls" class="hidden">
+        <div id="joystick-zone">
+          <div id="joystick-base">
+            <div id="joystick-knob"></div>
+          </div>
+        </div>
+        <div id="mobile-buttons">
+          <button id="btn-sprint" class="mobile-btn secondary" type="button">SPRINT</button>
+          <button id="btn-jump" class="mobile-btn primary" type="button">JUMP</button>
+        </div>
+      </div>
+
+      <!-- Quick Connect / Name Overlay -->
+      <div id="title-overlay">
+        <div class="title-card">
+          <h1>PUSH YOUR FRIENDS</h1>
+          <p class="tagline">GRAB. PUSH. THROW. BETRAY.</p>
+          <div class="form-row">
+            <input
+              id="player-name-input"
+              type="text"
+              maxlength="16"
+              placeholder="Enter nickname..."
+              autocomplete="off"
+            />
+            <button id="play-btn" type="button">PLAY</button>
+          </div>
+          <p class="subnote" id="connect-error"></p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

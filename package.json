@@ -1,0 +1,17 @@
+{
+  "name": "push-your-friends",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Push Your Friends — GRAB. PUSH. THROW. BETRAY. 3D physics multiplayer party brawler",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "dev:web": "pnpm --filter @pyf/web dev",
+    "dev:server": "pnpm --filter @pyf/server dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}
